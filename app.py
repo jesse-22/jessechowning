@@ -1,0 +1,174 @@
+import sqlite3
+import customtkinter as ctk
+
+ctk.set_appearance_mode("System")
+ctk.set_default_color_theme("blue")
+
+
+class TaskDatabase:
+
+  def __init__(self, db_name: str = "tasks.db"):
+    self.conn = sqlite3.connect(db_name)
+    self.create_table()
+
+  def create_table(self):
+    with self.conn:
+      self.conn.execute("""
+                CREATE TABLE IF NOT EXISTS tasks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    title TEXT NOT NULL,
+                    priority TEXT NOT NULL,
+                    completed INTEGER NOT NULL DEFAULT 0
+                )
+            """)
+
+  def get_tasks(self, filter_mode: str = "All"):
+    query = "SELECT id, title, priority, completed FROM tasks"
+    if filter_mode == "Active":
+      query += " WHERE completed = 0"
+    elif filter_mode == "Completed":
+      query += " WHERE completed = 1"
+    query += " ORDER BY completed ASC, id DESC"
+    return self.conn.execute(query).fetchall()
+
+  def add_task(self, title: str, priority: str):
+    with self.conn:
+      self.conn.execute(
+          "INSERT INTO tasks (title, priority) VALUES (?, ?)",
+          (title, priority),
+      )
+
+  def toggle_task(self, task_id: int, completed: bool):
+    with self.conn:
+      self.conn.execute(
+          "UPDATE tasks SET completed = ? WHERE id = ?",
+          (int(completed), task_id),
+      )
+
+  def delete_task(self, task_id: int):
+    with self.conn:
+      self.conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+
+
+class TaskManagerApp(ctk.CTk):
+
+  def __init__(self):
+    super().__init__()
+    self.db = TaskDatabase()
+    self.title("Task Manager")
+    self.geometry("600x500")
+    self.minsize(480, 400)
+
+    self._build_ui()
+    self.refresh_tasks()
+
+  def _build_ui(self):
+    # Top Input Frame
+    input_frame = ctk.CTkFrame(self)
+    input_frame.pack(fill="x", padx=16, pady=(16, 8))
+
+    self.task_entry = ctk.CTkEntry(
+        input_frame, placeholder_text="Enter a new task..."
+    )
+    self.task_entry.pack(side="left", fill="x", expand=True, padx=(10, 8), pady=10)
+    self.task_entry.bind("<Return>", lambda event: self.handle_add())
+
+    self.priority_menu = ctk.CTkOptionMenu(
+        input_frame, values=["Low", "Medium", "High"], width=100
+    )
+    self.priority_menu.set("Medium")
+    self.priority_menu.pack(side="left", padx=4, pady=10)
+
+    add_btn = ctk.CTkButton(
+        input_frame, text="Add", width=80, command=self.handle_add
+    )
+    add_btn.pack(side="left", padx=(4, 10), pady=10)
+
+    # Center Scrollable Task List
+    self.list_frame = ctk.CTkScrollableFrame(self)
+    self.list_frame.pack(fill="both", expand=True, padx=16, pady=8)
+
+    # Bottom Filter & Status Bar
+    footer_frame = ctk.CTkFrame(self)
+    footer_frame.pack(fill="x", padx=16, pady=(8, 16))
+
+    self.status_label = ctk.CTkLabel(footer_frame, text="0 tasks remaining")
+    self.status_label.pack(side="left", padx=12, pady=8)
+
+    self.filter_var = ctk.StringVar(value="All")
+    filter_tabs = ctk.CTkSegmentedButton(
+        footer_frame,
+        values=["All", "Active", "Completed"],
+        variable=self.filter_var,
+        command=lambda _: self.refresh_tasks(),
+    )
+    filter_tabs.pack(side="right", padx=12, pady=8)
+
+  def handle_add(self):
+    title = self.task_entry.get().strip()
+    if not title:
+      return
+    self.db.add_task(title, self.priority_menu.get())
+    self.task_entry.delete(0, "end")
+    self.refresh_tasks()
+
+  def refresh_tasks(self):
+    for widget in self.list_frame.winfo_children():
+      widget.destroy()
+
+    tasks = self.db.get_tasks(self.filter_var.get())
+    active_count = sum(1 for t in self.db.get_tasks("Active"))
+    self.status_label.configure(
+        text=f"{active_count} task{'s' if active_count != 1 else ''} remaining"
+    )
+
+    priority_colors = {
+        "High": "#E05A47",
+        "Medium": "#E0A847",
+        "Low": "#47A8E0",
+    }
+
+    for task_id, title, priority, completed in tasks:
+      row = ctk.CTkFrame(self.list_frame)
+      row.pack(fill="x", pady=4, padx=4)
+
+      var = ctk.BooleanVar(value=bool(completed))
+      checkbox = ctk.CTkCheckBox(
+          row,
+          text=title,
+          variable=var,
+          command=lambda tid=task_id, v=var: self._on_toggle(tid, v.get()),
+      )
+      checkbox.pack(side="left", padx=10, pady=8, fill="x", expand=True)
+
+      badge = ctk.CTkLabel(
+          row,
+          text=priority,
+          text_color=priority_colors.get(priority, "gray"),
+          font=ctk.CTkFont(size=12, weight="bold"),
+      )
+      badge.pack(side="left", padx=10)
+
+      del_btn = ctk.CTkButton(
+          row,
+          text="Delete",
+          width=60,
+          fg_color="transparent",
+          border_width=1,
+          text_color=("gray10", "gray90"),
+          command=lambda tid=task_id: self._on_delete(tid),
+      )
+      del_btn.pack(side="right", padx=10, pady=6)
+
+  def _on_toggle(self, task_id: int, state: bool):
+    self.db.toggle_task(task_id, state)
+    self.refresh_tasks()
+
+  def _on_delete(self, task_id: int):
+    self.db.delete_task(task_id)
+    self.refresh_tasks()
+
+
+if __name__ == "__main__":
+  app = TaskManagerApp()
+  app.mainloop()
