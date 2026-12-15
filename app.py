@@ -1,4 +1,7 @@
 import sqlite3
+import tkinter as tk
+from pathlib import Path
+
 import customtkinter as ctk
 
 ctk.set_appearance_mode("System")
@@ -56,6 +59,9 @@ class TaskManagerApp(ctk.CTk):
     super().__init__()
     self.db = TaskDatabase()
     self.title("Task Manager")
+    icon_path = Path(__file__).resolve().parent / "assets" / "task-manager.gif"
+    self._window_icon = tk.PhotoImage(file=str(icon_path))
+    self.iconphoto(True, self._window_icon)
     self.geometry("600x500")
     self.minsize(480, 400)
 
