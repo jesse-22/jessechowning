@@ -50,4 +50,5 @@ app = BUNDLE(
     collection,
     name="Task Manager.app",
     icon=str(icon_path),
+    bundle_identifier="com.jessechowning.taskmanager",
 )
