@@ -1,4 +1,6 @@
+import os
 import sqlite3
+import sys
 import tkinter as tk
 from pathlib import Path
 
@@ -8,10 +10,23 @@ ctk.set_appearance_mode("System")
 ctk.set_default_color_theme("blue")
 
 
+def get_database_path() -> Path:
+  if sys.platform == "darwin":
+    data_dir = Path.home() / "Library" / "Application Support" / "Task Manager"
+  elif os.name == "nt":
+    local_app_data = os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")
+    data_dir = Path(local_app_data) / "Task Manager"
+  else:
+    data_dir = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "task-manager"
+  data_dir.mkdir(parents=True, exist_ok=True)
+  return data_dir / "tasks.db"
+
+
 class TaskDatabase:
 
-  def __init__(self, db_name: str = "tasks.db"):
-    self.conn = sqlite3.connect(db_name)
+  def __init__(self, db_name: str | Path | None = None):
+    database_path = get_database_path() if db_name is None else db_name
+    self.conn = sqlite3.connect(database_path)
     self.create_table()
 
   def create_table(self):

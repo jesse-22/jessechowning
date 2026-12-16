@@ -31,6 +31,11 @@ The bundle is written to `dist/Task Manager.app`. Its Finder and Dock icon uses
 source, and the GIF is used because older Tk builds may not support PNG images
 in `PhotoImage`.
 
+After building, drag `dist/Task Manager.app` to the Desktop (or Applications)
+to launch it with a double-click in Finder. Tasks are saved in the current
+user's application data folder, so launching from Finder does not depend on the
+working directory.
+
 The macOS bundle must be built on macOS. Tk window icons are platform/window
 manager dependent; the `.icns` bundle icon is the macOS application icon and
 does not guarantee a separate icon in every window title bar. The build targets
