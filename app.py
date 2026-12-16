@@ -176,5 +176,12 @@ class TaskManagerApp(ctk.CTk):
 
 
 if __name__ == "__main__":
+  if tk.TkVersion < 8.6:
+    raise SystemExit(
+        "Task Manager requires Tk 8.6 or newer. "
+        f"This Python uses Tk {tk.TkVersion:.1f}. "
+        "Install the current Python for macOS from python.org, then run "
+        "`python3 app.py` with that Python."
+    )
   app = TaskManagerApp()
   app.mainloop()

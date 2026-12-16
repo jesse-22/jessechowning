@@ -9,9 +9,16 @@ python3 -m pip install -r requirements.txt
 python3 app.py
 ```
 
+The app requires Tk 8.6 or newer. Check the Tk version used by Python with
+`python3 -c 'import tkinter; print(tkinter.TkVersion)'`. Apple's Command Line
+Tools Python 3.9 uses Tk 8.5, which does not render this app correctly; install
+the current macOS Python from python.org and use that interpreter for both
+installation and launch.
+
 ## Build a macOS app
 
-On macOS, install the dependencies and build the standalone app bundle:
+On macOS, use a Python with Tk 8.6 or newer to install the dependencies and
+build the standalone app bundle:
 
 ```sh
 python3 -m pip install -r requirements.txt
