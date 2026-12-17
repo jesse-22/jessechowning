@@ -2,6 +2,7 @@ import os
 import sqlite3
 import sys
 import tkinter as tk
+from datetime import date, timedelta
 from pathlib import Path
 
 import customtkinter as ctk
@@ -36,24 +37,47 @@ class TaskDatabase:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     title TEXT NOT NULL,
                     priority TEXT NOT NULL,
-                    completed INTEGER NOT NULL DEFAULT 0
+                    completed INTEGER NOT NULL DEFAULT 0,
+                    task_date TEXT NOT NULL
                 )
             """)
+      columns = {
+          row[1] for row in self.conn.execute("PRAGMA table_info(tasks)")
+      }
+      if "task_date" not in columns:
+        self.conn.execute("ALTER TABLE tasks ADD COLUMN task_date TEXT")
+        self.conn.execute(
+            "UPDATE tasks SET task_date = ? WHERE task_date IS NULL",
+            (date.today().isoformat(),),
+        )
 
-  def get_tasks(self, filter_mode: str = "All"):
-    query = "SELECT id, title, priority, completed FROM tasks"
+  def get_tasks(
+      self, filter_mode: str = "All", task_date: date | str | None = None
+  ):
+    selected_date = task_date or date.today()
+    if isinstance(selected_date, date):
+      selected_date = selected_date.isoformat()
+    query = (
+        "SELECT id, title, priority, completed FROM tasks WHERE task_date = ?"
+    )
+    parameters = [selected_date]
     if filter_mode == "Active":
-      query += " WHERE completed = 0"
+      query += " AND completed = 0"
     elif filter_mode == "Completed":
-      query += " WHERE completed = 1"
+      query += " AND completed = 1"
     query += " ORDER BY completed ASC, id DESC"
-    return self.conn.execute(query).fetchall()
+    return self.conn.execute(query, parameters).fetchall()
 
-  def add_task(self, title: str, priority: str):
+  def add_task(
+      self, title: str, priority: str, task_date: date | str | None = None
+  ):
+    selected_date = task_date or date.today()
+    if isinstance(selected_date, date):
+      selected_date = selected_date.isoformat()
     with self.conn:
       self.conn.execute(
-          "INSERT INTO tasks (title, priority) VALUES (?, ?)",
-          (title, priority),
+          "INSERT INTO tasks (title, priority, task_date) VALUES (?, ?, ?)",
+          (title, priority, selected_date),
       )
 
   def toggle_task(self, task_id: int, completed: bool):
@@ -73,6 +97,7 @@ class TaskManagerApp(ctk.CTk):
   def __init__(self):
     super().__init__()
     self.db = TaskDatabase()
+    self.selected_date = date.today()
     self.title("Task Manager")
     icon_path = Path(__file__).resolve().parent / "assets" / "task-manager.gif"
     self._window_icon = tk.PhotoImage(file=str(icon_path))
@@ -84,9 +109,37 @@ class TaskManagerApp(ctk.CTk):
     self.refresh_tasks()
 
   def _build_ui(self):
+    date_frame = ctk.CTkFrame(self)
+    date_frame.pack(fill="x", padx=16, pady=(16, 8))
+
+    previous_btn = ctk.CTkButton(
+        date_frame, text="<", width=44, command=lambda: self._change_date(-1)
+    )
+    previous_btn.pack(side="left", padx=(8, 4), pady=8)
+
+    self.date_entry = ctk.CTkEntry(date_frame, width=120, justify="center")
+    self.date_entry.pack(side="left", padx=4, pady=8)
+    self.date_entry.bind("<Return>", lambda event: self._show_date())
+
+    view_date_btn = ctk.CTkButton(
+        date_frame, text="View", width=56, command=self._show_date
+    )
+    view_date_btn.pack(side="left", padx=4, pady=8)
+
+    today_btn = ctk.CTkButton(
+        date_frame, text="Today", width=64, command=self._show_today
+    )
+    today_btn.pack(side="left", padx=4, pady=8)
+
+    next_btn = ctk.CTkButton(
+        date_frame, text=">", width=44, command=lambda: self._change_date(1)
+    )
+    next_btn.pack(side="left", padx=(4, 8), pady=8)
+    self._sync_date_entry()
+
     # Top Input Frame
     input_frame = ctk.CTkFrame(self)
-    input_frame.pack(fill="x", padx=16, pady=(16, 8))
+    input_frame.pack(fill="x", padx=16, pady=(0, 8))
 
     self.task_entry = ctk.CTkEntry(
         input_frame, placeholder_text="Enter a new task..."
@@ -129,18 +182,50 @@ class TaskManagerApp(ctk.CTk):
     title = self.task_entry.get().strip()
     if not title:
       return
-    self.db.add_task(title, self.priority_menu.get())
+    self.db.add_task(title, self.priority_menu.get(), self.selected_date)
     self.task_entry.delete(0, "end")
+    self.refresh_tasks()
+
+  def _sync_date_entry(self):
+    self.date_entry.delete(0, "end")
+    self.date_entry.insert(0, self.selected_date.isoformat())
+
+  def _change_date(self, days: int):
+    self.selected_date += timedelta(days=days)
+    self._sync_date_entry()
+    self.refresh_tasks()
+
+  def _show_date(self):
+    value = self.date_entry.get().strip()
+    try:
+      selected_date = date.fromisoformat(value)
+    except ValueError:
+      self.status_label.configure(text="Enter a date as YYYY-MM-DD")
+      return
+    if selected_date.isoformat() != value:
+      self.status_label.configure(text="Enter a date as YYYY-MM-DD")
+      return
+    self.selected_date = selected_date
+    self.refresh_tasks()
+
+  def _show_today(self):
+    self.selected_date = date.today()
+    self._sync_date_entry()
     self.refresh_tasks()
 
   def refresh_tasks(self):
     for widget in self.list_frame.winfo_children():
       widget.destroy()
 
-    tasks = self.db.get_tasks(self.filter_var.get())
-    active_count = sum(1 for t in self.db.get_tasks("Active"))
+    tasks = self.db.get_tasks(self.filter_var.get(), self.selected_date)
+    active_count = sum(
+        1 for t in self.db.get_tasks("Active", self.selected_date)
+    )
     self.status_label.configure(
-        text=f"{active_count} task{'s' if active_count != 1 else ''} remaining"
+        text=(
+            f"{self.selected_date.isoformat()} - {active_count} task"
+            f"{'s' if active_count != 1 else ''} remaining"
+        )
     )
 
     priority_colors = {

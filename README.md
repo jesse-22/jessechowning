@@ -36,6 +36,10 @@ to launch it with a double-click in Finder. Tasks are saved in the current
 user's application data folder, so launching from Finder does not depend on the
 working directory.
 
+Tasks are saved with their list date. Use the date field or previous/next
+buttons to review lists from other days; existing tasks are assigned to the
+current date when the database is upgraded.
+
 The macOS bundle must be built on macOS. Tk window icons are platform/window
 manager dependent; the `.icns` bundle icon is the macOS application icon and
 does not guarantee a separate icon in every window title bar. The build targets
